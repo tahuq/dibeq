@@ -1,105 +1,90 @@
 # dibeq
 
-dibeq validates UUIDs and IDs for prefix score and reports problems in a stable, sortable format.
+dibeq is a Python utility that inspects archives for symlink entry issues and returns a precise exit code.
 
-Prefix score checks for UUIDs and IDs (typescript, single file, no dependencies)
+dibeq - symlink entry for archives, in Python
 
+## More docs
 
-## Documentation
+- [Usage](./USAGE.md)
+- [Design](./DESIGN.md)
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about prefix score
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/dibeq/releases) and [wiki](https://github.com/tahuq/dibeq/wiki)
+## Motivation
 
-## The problem
+Background. Entries with ../ in the name can write outside the target directory (zip slip). On top of that, ZIP file names have no fixed encoding unless the UTF-8 flag is set.
 
-Uppercase and lowercase hex forms denote the same UUID. That alone justifies a check. Add the fact that UUID version 7 is time-ordered, version 4 is random.
-
-## Setup
+## Running it
 
 ```sh
-npm install github:tahuq/dibeq
-```
-
-Zero dependencies; requires Node 20 or newer.
-
-## Quick start
-
-```sh
-npx dibeq sample.uuid
+python -m dibeq sample.zip
 ```
 
 From code:
 
-```ts
-import { run } from "./index";
+```python
+from main import run
 
-process.exitCode = run(["--apply", "sample.uuid"]);
+code = run(["--write", "sample.zip"])
+raise SystemExit(code)
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
-## Command-line options
+## What it catches
+
+- A small archive can expand to a huge size (decompression bombs).
+- The central directory at the end of a zip is the authoritative index.
+- Tar stores Unix permissions and owners that zip usually does not.
+- Timestamps in zip have two-second resolution and no time zone.
+
+## Getting it
+
+```sh
+pip install git+https://github.com/tahuq/dibeq
+```
+
+Single file, standard library only. Works on Python 3.10 or newer.
+
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--stop` | halt after the first failing check |
-| `--json` | emit a JSON array of findings |
-| `--from-stdin` | take input on standard input |
+| `--limit N` | inspect at most N entrys |
+| `--format ndjson` | one JSON object per finding |
+| `--write` | save a repaired copy as <input>.fixed |
 
-## Checks
+## Known gaps
 
-- Some systems store UUIDs with braces or without hyphens.
-- ULIDs use Crockford base32 and sort lexically by time.
-- The nil UUID (all zeros) often slips through validation.
-- Byte order of UUIDs differs in some Microsoft formats.
+Speed is secondary to correct, repeatable results.
 
-## Common questions
+## Helping out
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+If it mis-reports something, attach the input; that is all I need.
 
-**Large inputs?**
-It reads identifiers incrementally, so memory use stays low.
+## Notes on archives
 
+Entries with ../ in the name can write outside the target directory (zip slip). ZIP file names have no fixed encoding unless the UTF-8 flag is set. A small archive can expand to a huge size (decompression bombs). The central directory at the end of a zip is the authoritative index. Tar stores Unix permissions and owners that zip usually does not. Timestamps in zip have two-second resolution and no time zone.
 
-## Not supported
-
-Regional variants are recognised but not normalised.
-
-## Reporting issues
-
-Please paste the exact input; most bugs are edge cases.
-
-## Reference
-
-Uppercase and lowercase hex forms denote the same UUID. UUID version 7 is time-ordered, version 4 is random. Some systems store UUIDs with braces or without hyphens. ULIDs use Crockford base32 and sort lexically by time. The nil UUID (all zeros) often slips through validation. Byte order of UUIDs differs in some Microsoft formats.
-
-## Example run
+## Sample output
 
 ```
-[FIXABLE] dibeq identifier=1 uppercase and lowercase hex forms denote the same UUID
-[OK] dibeq identifier=2 UUID version 7 is time-ordered, version 4 is random
-[OK] dibeq identifier=3 some systems store UUIDs with braces or without hyphens
-[FIXABLE] dibeq identifier=4 ULIDs use Crockford base32 and sort lexically by time
-[FIXABLE] dibeq identifier=5 the nil UUID (all zeros) often slips through validation
-[WARN] dibeq identifier=6 byte order of UUIDs differs in some Microsoft formats
-[WARN] dibeq identifier=7 uppercase and lowercase hex forms denote the same UUID
-[WARN] dibeq identifier=8 UUID version 7 is time-ordered, version 4 is random
-[WARN] dibeq identifier=9 some systems store UUIDs with braces or without hyphens
+dibeq [pass] entry #1: entries with ../ in the name can write outside the target di
+dibeq [note] entry #2: ZIP file names have no fixed encoding unless the UTF-8 flag 
+dibeq [pass] entry #3: a small archive can expand to a huge size (decompression bom
+dibeq [note] entry #4: the central directory at the end of a zip is the authoritati
+dibeq [pass] entry #5: tar stores Unix permissions and owners that zip usually does
+dibeq [repair] entry #6: timestamps in zip have two-second resolution and no time zon
+dibeq [repair] entry #7: entries with ../ in the name can write outside the target di
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Unclear input is flagged rather than interpreted. Stable ordering of results. Fails closed; options open it up.
+Ambiguity is reported, never guessed. Findings go to stdout, diagnostics to stderr. Output is ordered and reproducible.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
+- main: work in progress.
